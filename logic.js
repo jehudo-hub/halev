@@ -28,7 +28,7 @@ const BIG=/^(y|a)\d+$/;
 // חישוב מלא של אדם אחד
 function look(p,asof,care,set,now,ctx){
  const sc=set&&set.since!=null&&set.since<asof?set.since:since0(asof),S={...SET,...set,since:sc,win:asof-sc},c=care||{},today=localDay(now),all=p.s.filter(s=>s[0]<=asof),next=[...(p.nx||[]),...p.s.filter(s=>s[0]>asof).map(s=>s[0])].filter(d=>d>=today&&d>asof).sort((a,b)=>a-b)[0]??null;
- const r={id:p.id,n:p.n,f:p.n.split(' ')[0],ph:p.ph||'',g:p.g,r:p.r,x:p.x||{},all,next,care:c,log:logs(c).filter(l=>l.k!='rate'),rates:logs(c).filter(l=>l.k=='rate')};
+ const r={id:p.id,n:p.n,f:p.f||(p.n.match(/^(בת|בר|אם) (חן|שבע|אל|לי)(?= )/)||[p.n.split(' ')[0]])[0],ph:p.ph||'',g:p.g,r:p.r,x:p.x||{},all,next,care:c,log:logs(c).filter(l=>l.k!='rate'),rates:logs(c).filter(l=>l.k=='rate')};
  const last=all.length?all[all.length-1][0]:null,gap=last==null?null:asof-last;r.last=last;r.gap=gap;
  const cnt=(a,b)=>all.filter(s=>s[0]>a&&s[0]<=b).length;
  r.avg=cnt(asof-182,asof)/6;r.total=all.length;r.rate=last==null?0:cnt(last-182,last);r.y=all.filter(s=>s[0]>=FROM);
@@ -60,7 +60,7 @@ function look(p,asof,care,set,now,ctx){
  const good=r.log.filter(l=>l.k=='good').map(l=>({k:'good_'+l.id,g:'אישי',w:10,d:localDay(l.at),t:l.n,a:'שמענו עליך',b:'משהו טוב.',n:null,u:l.n,s:'זה לא מובן מאליו.',h:'beat',m:`${r.f}, שמענו על ${l.n}. זה לא מובן מאליו. תודה!`,at:l.at}));
  r.ideas=()=>[...good,...ID.ideas(api,r,asof,ctx,S,now)];
  const fg=good.filter(l=>now-l.at<Math.max(31,S.win)*DAY&&!done.has(l.k)&&!(thx&&thx.at>l.at)),can=last!=null&&!stopped&&(!r.q||r.q.kind=='again')&&gap<S.win,quiet=thx&&now-thx.at<S.cool*DAY,seen=thx?thx.as??localDay(thx.at):-1;r.thx=thx||null;
- const ev=[...fg,...(can?ID.ideas(api,r,asof,ctx,S,now).filter(e=>e.w>=4&&e.g!='מדע'&&!/^sum/.test(e.k)&&e.d>S.since&&!done.has(e.k)&&(!quiet||BIG.test(e.k)&&e.d>seen)):[])];if(ev.length)r.pr=ev[0];r.prn=ev.length;
+ const ev=[...fg,...(can?ID.ideas(api,r,asof,ctx,S,now).filter(e=>e.w>=4&&e.g!='מדע'&&!/^sum/.test(e.k)&&e.d>S.since&&!done.has(e.k)&&(!quiet||BIG.test(e.k))):[])];if(ev.length)r.pr=ev[0];r.prn=ev.length;
  return r}
 
 // הסדר ברשימה: שני קבועים, חדש אחד, אחד שמגיע מדי פעם, ואחד שחזר ועוד לא ברור אם ממשיך
