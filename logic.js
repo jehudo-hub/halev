@@ -66,8 +66,8 @@ function look(p,asof,care,set,now,ctx){
 // הסדר ברשימה: שני קבועים, חדש אחד, אחד שמגיע מדי פעם, ואחד שחזר ועוד לא ברור אם ממשיך
 function order(L){const g=k=>L.filter(r=>r.q&&r.q.kind==k).sort((a,b)=>b.rate-a.rate||a.gap-b.gap||(a.id<b.id?-1:1)),o=[...g('over')],R=g('reg'),N=g('new'),O=g('occ'),A=g('again');while(R.length||N.length||O.length||A.length){o.push(...R.splice(0,2),...N.splice(0,1),...O.splice(0,1),...A.splice(0,1))}return o}
 const sunday=now=>{const d=new Date(now);d.setHours(0,0,0,0);d.setDate(d.getDate()-d.getDay());return+d};
-function week(L,set,now){const w=sunday(now),A=order(L.filter(r=>!r.own)),pa=L.filter(r=>r.pr).sort((a,b)=>b.pr.w-a.pr.w||b.pr.d-a.pr.d||(a.id<b.id?-1:1));
- return{all:A,fresh:A.filter(r=>r.nw),wait:A.filter(r=>!r.nw),far:L.filter(r=>!r.own&&r.q&&r.q.kind=='far').sort((a,b)=>b.rate-a.rate||a.gap-b.gap),did:L.filter(r=>r.log.some(l=>l.k=='call'&&l.at>=w)),thanks:pa,thanked:L.filter(r=>r.log.some(l=>l.k=='thanks'&&l.at>=w))}}
+function week(L,set,now){const w=sunday(now),A=order(L.filter(r=>!r.own&&!r.old)),pa=L.filter(r=>r.pr).sort((a,b)=>b.pr.w-a.pr.w||b.pr.d-a.pr.d||(a.id<b.id?-1:1));
+ return{old:order(L.filter(r=>!r.own&&r.old)),all:A,fresh:A.filter(r=>r.nw),wait:A.filter(r=>!r.nw),far:L.filter(r=>!r.own&&r.q&&r.q.kind=='far').sort((a,b)=>b.rate-a.rate||a.gap-b.gap),did:L.filter(r=>r.log.some(l=>l.k=='call'&&l.at>=w)),thanks:pa,thanked:L.filter(r=>r.log.some(l=>l.k=='thanks'&&l.at>=w))}}
 // מי כבר היה ברשימה בקובץ הקודם. מי שלא היה, מסומן כחדש
 function before(P,since,set){const now=+date(since)+DAY/2,o={};P.forEach(p=>{const r=look({...p,s:p.s.filter(s=>s[0]<=since)},since,{},{...set,since:null,lite:1},now);if(r.q&&r.q.kind!='far')o[p.id]=r.q.kind});return o}
 
