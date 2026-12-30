@@ -130,12 +130,14 @@ function readSchedule(book,people,fromMon){const{find}=finder(people,book['כי�
  for(const name in book){const[mn,yr]=name.trim().split(/\s+/),mo=MF.indexOf(mn),M=(+yr-2025)*12+mo;if(mo<0||!(M>=fromMon))continue;const R=book[name],H=R.findIndex(r=>r&&r.some(c=>/משמרת/.test(String(c||''))));if(H<0)continue;sheets++;const hd=R[H].map(c=>String(c||''));let day=null,st=null,en=null;
   for(const r of R.slice(H+1)){if(!r)continue;const lb=String(r[2]||'');if(/התחלה/.test(lb)){const g=String(r[0]??'').match(/^(\d{1,2})/);day=g?+g[1]:(day||0)+1;st=r;en=null;continue}if(/סיום/.test(lb)){en=r;continue}if(!/נהג|מלווה/.test(lb)||!day||day>31)continue;
    for(let c=3;c<r.length;c++){const v=r[c];if(typeof v!='string'||!/[א-ת]{2}/.test(v))continue;const p=memo[v]??=find(v)||0;if(!p)continue;if(typeof p=='string'){un[p]=(un[p]||0)+1;continue}
-    const h=hd[c]||'',nt=/לילה/.test(h),a=hm(st?.[c]),b=hm(en?.[c]);rows.push({id:p.id,s:[num(`${yr}-${String(mo+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`)-(nt&&/לפני/.test(h)?1:0),a??(nt?46:/בוקר/.test(h)?14:/תגבור/.test(h)?20:35),a!=null&&b!=null?(b-a+48)%48||16:16,(/נהג/.test(lb)?1:0)|(/אט"?ן/.test(h)?2:0)|(/אבטחה/.test(h)?4:0)]})}}}
+    const h=hd[c]||'',nt=/לילה/.test(h);let a=hm(st?.[c]),b=hm(en?.[c]);if(a===0&&(!nt||b==null||b>=40))a=b=null;rows.push({id:p.id,s:[num(`${yr}-${String(mo+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`)-(nt&&/לפני/.test(h)?1:0),a??(nt?46:/בוקר/.test(h)?14:/תגבור/.test(h)?20:35),a!=null&&b!=null?(b-a+48)%48||16:16,(/נהג/.test(lb)?1:0)|(/אט"?ן/.test(h)?2:0)|(/אבטחה/.test(h)?4:0)]})}}}
  return sheets?{rows,un}:null}
 // מה שכבר קרה נכנס למשמרות. מה שעוד לא קרה נשמר בצד, ומתחלף בכל העלאה, כדי ששיבוץ שהתבטל לא ייספר
+// 00:00 עד 23:00 בלוח פירושו שלא מילאו שעות. זאת לא משמרת לילה
+const noHr=s=>s[1]==0&&s[2]>=40;
 // k: מאיזה קובץ זה הגיע. לכל קובץ יש שיבוצים עתידיים משלו, כדי שקובץ אחד לא ימחק את של האחר
 function mergeSchedule(people,sc,last,k='sched'){const nx={},past=[];sc.rows.forEach(r=>r.s[0]>last?(nx[r.id]??=new Set).add(r.s[0]):past.push(r));const by={},add=[];let dup=0;
- const P=people.map(p=>{const q={...p,s:[...p.s]},nk={...(p.nk||(p.nx?{sched:p.nx}:{}))};delete nk[k];if(nx[p.id])nk[k]=[...nx[p.id]].sort((a,b)=>a-b);const u=[...new Set(Object.values(nk).flat())].sort((a,b)=>a-b);if(u.length){q.nk=nk;q.nx=u}else{delete q.nk;delete q.nx}return by[p.id]=q});
+ const P=people.map(p=>{const q={...p,s:p.s.filter(s=>!noHr(s))},nk={...(p.nk||(p.nx?{sched:p.nx}:{}))};delete nk[k];if(nx[p.id])nk[k]=[...nx[p.id]].sort((a,b)=>a-b);const u=[...new Set(Object.values(nk).flat())].sort((a,b)=>a-b);if(u.length){q.nk=nk;q.nx=u}else{delete q.nk;delete q.nx}return by[p.id]=q});
  for(const r of past){const p=by[r.id],e=twin(p.s,r.s,r.u);if(e>=0){dup++;const o=p.s[e];p.s[e]=[o[0],o[1],o[2],o[3]|r.s[3]]}else{p.s.push(r.s);add.push([p,r.s])}}P.forEach(p=>p.s.sort((a,b)=>a[0]-b[0]||a[1]-b[1]));return{P,add,dup,skip:0,un:[],fut:Object.keys(nx).length,asof:past.reduce((m,r)=>Math.max(m,r.s[0]),0)}}
 // אותה משמרת בשני קבצים: אותו יום, ואותו חלק של היום או התחלה במרחק של פחות מ-4 שעות
 const twin=(S,s,u)=>{if(s[3]&4){const z=S.findIndex(o=>o[0]==s[0]&&(u||o[3]&4));if(z>=0)return z}const e=S.findIndex(o=>o[0]==s[0]&&grp(o[1])==grp(s[1]));return e>=0?e:S.findIndex(o=>o[0]==s[0]&&grp(o[1])!=2&&grp(s[1])!=2&&Math.abs(o[1]-s[1])<8)};
