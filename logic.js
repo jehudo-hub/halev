@@ -27,14 +27,14 @@ const since0=a=>{const d=date(a);return a-d.getUTCDate()-(d.getUTCDate()<15?date
 const BIG=/^(y|a)\d+$/;
 // חישוב מלא של אדם אחד
 function look(p,asof,care,set,now,ctx){
- const sc=set&&set.since!=null&&set.since<asof?set.since:since0(asof),S={...SET,...set,since:sc,win:asof-sc},c=care||{},today=localDay(now),all=p.s.filter(s=>s[0]<=asof),next=(p.s.find(s=>s[0]>asof&&s[0]>=today)||[])[0]??null;
+ const sc=set&&set.since!=null&&set.since<asof?set.since:since0(asof),S={...SET,...set,since:sc,win:asof-sc},c=care||{},today=localDay(now),all=p.s.filter(s=>s[0]<=asof),next=[...(p.nx||[]),...p.s.filter(s=>s[0]>asof).map(s=>s[0])].filter(d=>d>=today&&d>asof).sort((a,b)=>a-b)[0]??null;
  const r={id:p.id,n:p.n,f:p.n.split(' ')[0],ph:p.ph||'',g:p.g,r:p.r,x:p.x||{},all,next,care:c,log:logs(c).filter(l=>l.k!='rate'),rates:logs(c).filter(l=>l.k=='rate')};
  const last=all.length?all[all.length-1][0]:null,gap=last==null?null:asof-last;r.last=last;r.gap=gap;
  const cnt=(a,b)=>all.filter(s=>s[0]>a&&s[0]<=b).length;
  r.avg=cnt(asof-182,asof)/6;r.total=all.length;r.rate=last==null?0:cnt(last-182,last);r.y=all.filter(s=>s[0]>=FROM);
  const lastBefore=all.map((s,i)=>i&&s[0]-all[i-1][0]>=91?[all[i-1][0],s[0]]:0).filter(Boolean);r.breaks=lastBefore;
  const ret=lastBefore.filter(b=>b[1]-b[0]>=365&&asof-b[1]<=91).length;
- const by=last==null?'new0':gap>=365?'gone':gap>=91?'ina':ret?'ret':r.avg>=S.act?(gap>=60&&next==null?'down':r.avg>=S.very?'very':'act'):'part';r.auto=by;
+ const by=last==null?'new0':gap>=365?'gone':gap>=91?'ina':ret?'ret':r.avg>=S.act?(gap>=60?'down':r.avg>=S.very?'very':'act'):'part';r.auto=by;
  const stopped=c.stop&&!(last!=null&&last>c.stop.at),busy=c.busy&&num(c.busy.to)>=today&&!stopped,snz=c.snz&&c.snz.to>=today;
  r.stopped=!!stopped;r.busy=!!busy;r.lv=stopped?'stop':busy?'busy':by;
  // השוואה לדוח השנתי: יש שם שעות, ואצלנו אין אף משמרת באותה שנה. מחליטים: els פעיל במקום אחר, no לא פעיל, ask מבררים
@@ -47,7 +47,7 @@ function look(p,asof,care,set,now,ctx){
  r.t3=cnt(asof-91,asof);r.p3=cnt(asof-182,asof-91);r.tr=r.t3-r.p3;r.y12=cnt(asof-365,asof);
  // למי להתקשר
  r.q=null;
- if(last!=null&&next==null&&!stopped&&!busy&&!r.chk&&!(r.act&&r.act.v=='els')){
+ if(last!=null&&!stopped&&!busy&&!r.chk&&!(r.act&&r.act.v=='els')){
   const calls=r.log.filter(l=>l.k=='call'),lc=calls[0],over=c.busy&&num(c.busy.to)<today&&today-num(c.busy.to)<=60&&last<=num(c.busy.to)&&!calls.some(l=>localDay(l.at)>num(c.busy.to));
   const fresh=r.total<=5&&asof-all[0][0]<=365, // חזרה אחרי הפסקה ארוכה, ועדיין רק יום אחד: נשארים ברשימה 30 יום, עד משמרת ביום נוסף או עד שמישהו דיבר איתם
    U=[...new Set(all.map(s=>s[0]))],pv=U[U.length-2],brk=pv==null?0:last-pv,rb=pv==null?0:cnt(pv-182,pv),again=gap<=30&&brk>=(rb>=6?S.reg:S.occ)&&!calls.some(l=>localDay(l.at)>=last)&&!r.log.some(l=>/close|done/.test(l.k)&&localDay(l.at)>=last),
@@ -114,10 +114,28 @@ function role(q,old){old=old||'';const m=[['נהג / חובש בכיר','נהג 
 // מתאימים לפי טלפון וגם שם. כשאין טלפון ברשימה, רק לפי שם מלא שמופיע פעם אחת
 function applyReport(people,rep,y){const w=t=>String(t).replace(/\([^)]*\)/g,'').replace(/[^א-ת ]/g,' ').split(/\s+/).filter(Boolean),key=t=>w(t).sort().join(' '),B={},N={};rep.forEach(r=>{(B[r.ph]??=[]).push(r);(N[key(r.n)]??=[]).push(r)});let hit=0,rl=0;const miss=[];
  const P=people.map(p=>{const ph=(p.ph||'').replace(/\D/g,'').replace(/^0/,''),a=w(p.n),g=ph?(B[ph]||[]).find(r=>w(r.n).some(x=>a.includes(x))):(N[key(p.n)]||[]).length==1?N[key(p.n)][0]:null;if(!g){miss.push(p.n);return p}hit++;const nr=role(g.q,p.r);if(nr!=(p.r||''))rl++;return{...p,r:nr,hy:[y,Math.round(g.h)]}});return{P,hit,rl,miss}}
+// לוח השיבוצים של התחנה: גיליון לכל חודש, עמודה לכל משמרת, ושמות בלי טלפון. מתאימים לפי שם, ורק כשהוא ברור
+function readSchedule(book,people,fromMon){const cl=t=>String(t??'').replace(/[\u200e\u200f\u202a-\u202e\u0591-\u05C7]/g,'').replace(/\([^)]*\)/g,' ').replace(/["'׳״`’.]/g,'').replace(/[^א-ת ]/g,' ').replace(/\s+/g,' ').trim(),
+ FN={ך:'כ',ם:'מ',ן:'נ',ף:'פ',ץ:'צ'},sk=x=>x.replace(/[ךםןףץ]/g,c=>FN[c]).replace(/[ויאהע]/g,'').replace(/ט/g,'ת').replace(/ק/g,'כ').replace(/ס/g,'ש'),same=(x,y)=>x==y||sk(x).length>2&&sk(x)==sk(y),
+ AL={'ציביה':'צביה ריין','ציביה ריין':'צביה ריין','שמעון עדן עמרני':'עדן עמראני','עדן עמרני':'עדן עמראני','יהודה רפפורט':'גרום רפפורט','דני זרק':'דניאל גסי זרק'},
+ JOB=/^(שרל|תחנה|קס|מרחבי|סטרילי|משתלם|משתלמת|צפיה|צפייה|נהיגה|חובש|חובשת|נהג|חונך|חונכת|חסר|דרוש|פתוח|סגור|מתנדב|עובד|פרמדיק|אטן|מודיעין|מבוטל|ביטול|לבן|ליווי|נוער|רגיל|צהל)$/;
+ (book['כינויים']||[]).slice(1).forEach(r=>{if(r&&r[0]&&r[1]&&!AL[cl(r[1])])AL[cl(r[1])]=cl(r[0])});
+ const ix=people.map(p=>({p,t:cl(p.n).split(' ').filter(w=>w.length>1)})),by={},memo={};ix.forEach(o=>(by[[...o.t].sort().join(' ')]??=[]).push(o.p));
+ const find=v=>{let n=cl(v);if(AL[n])n=cl(AL[n]);let t=n.split(' ').filter(w=>w.length>1&&!JOB.test(w));if(t.length<2)return null;n=t.join(' ');if(AL[n]){n=cl(AL[n]);t=n.split(' ')}const c=by[[...t].sort().join(' ')];if(c?.length==1)return c[0];
+  const z=ix.filter(o=>o.t.length>1&&(t.every(w=>o.t.some(q=>same(w,q)))||o.t.every(q=>t.some(w=>same(w,q)))));return z.length==1?z[0].p:n},
+ hm=v=>typeof v=='number'?Math.round(v%1*48):(g=>g?+g[1]*2+(+(g[2]||0)>=30?1:0):null)(String(v||'').match(/^\s*(\d{1,2}):?(\d\d)?/)),rows=[],un={};let sheets=0;
+ for(const name in book){const[mn,yr]=name.trim().split(/\s+/),mo=MF.indexOf(mn),M=(+yr-2025)*12+mo;if(mo<0||!(M>=fromMon))continue;const R=book[name],H=R.findIndex(r=>r&&r.some(c=>/משמרת/.test(String(c||''))));if(H<0)continue;sheets++;const hd=R[H].map(c=>String(c||''));let day=null,st=null,en=null;
+  for(const r of R.slice(H+1)){if(!r)continue;const lb=String(r[2]||'');if(/התחלה/.test(lb)){const g=String(r[0]??'').match(/^(\d{1,2})/);day=g?+g[1]:(day||0)+1;st=r;en=null;continue}if(/סיום/.test(lb)){en=r;continue}if(!/נהג|מלווה/.test(lb)||!day||day>31)continue;
+   for(let c=3;c<r.length;c++){const v=r[c];if(typeof v!='string'||!/[א-ת]{2}/.test(v))continue;const p=memo[v]??=find(v)||0;if(!p)continue;if(typeof p=='string'){un[p]=(un[p]||0)+1;continue}
+    const h=hd[c]||'',nt=/לילה/.test(h),a=hm(st?.[c]),b=hm(en?.[c]);rows.push({id:p.id,s:[num(`${yr}-${String(mo+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`)-(nt&&/לפני/.test(h)?1:0),a??(nt?46:/בוקר/.test(h)?14:/תגבור/.test(h)?20:35),a!=null&&b!=null?(b-a+48)%48||16:16,(/נהג/.test(lb)?1:0)|(/אט"?ן/.test(h)?2:0)|(/אבטחה/.test(h)?4:0)]})}}}
+ return sheets?{rows,un}:null}
+// מה שכבר קרה נכנס למשמרות. מה שעוד לא קרה נשמר בצד, ומתחלף בכל העלאה, כדי ששיבוץ שהתבטל לא ייספר
+function mergeSchedule(people,sc,last){const nx={},past=[];sc.rows.forEach(r=>r.s[0]>last?(nx[r.id]??=new Set).add(r.s[0]):past.push(r));const by={},add=[];let dup=0;const P=people.map(p=>{const q={...p,s:[...p.s]};if(nx[p.id])q.nx=[...nx[p.id]].sort((a,b)=>a-b);else delete q.nx;return by[p.id]=q});
+ for(const r of past){const p=by[r.id],e=p.s.findIndex(s=>s[0]==r.s[0]&&grp(s[1])==grp(r.s[1]));if(e>=0){dup++;const o=p.s[e];p.s[e]=[o[0],o[1],o[2],o[3]|r.s[3]]}else{p.s.push(r.s);add.push([p,r.s])}}P.forEach(p=>p.s.sort((a,b)=>a[0]-b[0]||a[1]-b[1]));return{P,add,dup,skip:0,un:[],fut:Object.keys(nx).length,asof:Math.max(0,...past.map(r=>r.s[0]))}}
 const grp=h=>h>=44||h<=4?2:h<24?0:1;
 function merge(people,rows,fix,today){const by={},add=[],P=people.map(p=>({...p,s:[...p.s]}));P.forEach(p=>by[p.ph]=p);let dup=0,skip=0;const un={};
  for(const r of rows){if(r.s[0]<0||r.s[0]>today+120){skip++;continue}const p=by[(fix||{})[r.ph]||r.ph];if(!p){(un[r.ph||r.n]??={ph:r.ph,n:r.n,s:[]}).s.push(r.s);continue}
   const e=p.s.find(s=>s[0]==r.s[0]&&grp(s[1])==grp(r.s[1]));if(e){e!==r.s&&(dup++,p.s[p.s.indexOf(e)]=[e[0],e[1],e[2],e[3]|r.s[3]]);continue}p.s.push(r.s);add.push([p,r.s])}
  P.forEach(p=>p.s.sort((a,b)=>a[0]-b[0]||a[1]-b[1]));return{P,add,dup,skip,un:Object.values(un).sort((a,b)=>b.s.length-a.s.length)}}
-const api={since0,before,fill,grp,station:(P,a)=>ID.station(P,a,api),num,date,iso,fd,dow,mon,ml,DY,MF,MN,night,part,SET,LV,TXT,FROM,sum,med,look,order,week,insight,readReport,applyReport,readRows,merge,localDay,sunday,holiday,DAY};
+const api={readSchedule,mergeSchedule,since0,before,fill,grp,station:(P,a)=>ID.station(P,a,api),num,date,iso,fd,dow,mon,ml,DY,MF,MN,night,part,SET,LV,TXT,FROM,sum,med,look,order,week,insight,readReport,applyReport,readRows,merge,localDay,sunday,holiday,DAY};
 if(typeof module!='undefined')module.exports=api;else root.Lev=api})(typeof window=='undefined'?globalThis:window);
