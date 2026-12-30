@@ -115,14 +115,17 @@ function role(q,old){old=old||'';const m=[['נהג / חובש בכיר','נהג 
 function applyReport(people,rep,y){const w=t=>String(t).replace(/\([^)]*\)/g,'').replace(/[^א-ת ]/g,' ').split(/\s+/).filter(Boolean),key=t=>w(t).sort().join(' '),B={},N={};rep.forEach(r=>{(B[r.ph]??=[]).push(r);(N[key(r.n)]??=[]).push(r)});let hit=0,rl=0;const miss=[];
  const P=people.map(p=>{const ph=(p.ph||'').replace(/\D/g,'').replace(/^0/,''),a=w(p.n),g=ph?(B[ph]||[]).find(r=>w(r.n).some(x=>a.includes(x))):(N[key(p.n)]||[]).length==1?N[key(p.n)][0]:null;if(!g){miss.push(p.n);return p}hit++;const nr=role(g.q,p.r);if(nr!=(p.r||''))rl++;return{...p,r:nr,hy:[y,Math.round(g.h)]}});return{P,hit,rl,miss}}
 // לוח השיבוצים של התחנה: גיליון לכל חודש, עמודה לכל משמרת, ושמות בלי טלפון. מתאימים לפי שם, ורק כשהוא ברור
-function readSchedule(book,people,fromMon){const cl=t=>String(t??'').replace(/[\u200e\u200f\u202a-\u202e\u0591-\u05C7]/g,'').replace(/\([^)]*\)/g,' ').replace(/["'׳״`’.]/g,'').replace(/[^א-ת ]/g,' ').replace(/\s+/g,' ').trim(),
- FN={ך:'כ',ם:'מ',ן:'נ',ף:'פ',ץ:'צ'},sk=x=>x.replace(/[ךםןףץ]/g,c=>FN[c]).replace(/[ויאהע]/g,'').replace(/ט/g,'ת').replace(/ק/g,'כ').replace(/ס/g,'ש'),same=(x,y)=>x==y||sk(x).length>2&&sk(x)==sk(y),
- AL={'ציביה':'צביה ריין','ציביה ריין':'צביה ריין','שמעון עדן עמרני':'עדן עמראני','עדן עמרני':'עדן עמראני','יהודה רפפורט':'גרום רפפורט','דני זרק':'דניאל גסי זרק'},
+// שמות שכתובים אחרת בקבצים. הרשימה שמורה במקום הנעול, ולא בקוד
+let NICK=[];const setNick=a=>{NICK=(a||[]).map(x=>String(x).split('=').map(y=>y.trim())).filter(x=>x[0]&&x[1])};
+function finder(people,nick){const cl=t=>String(t??'').replace(/[\u200e\u200f\u202a-\u202e\u0591-\u05C7]/g,'').replace(/\([^)]*\)/g,' ').replace(/["'׳״`’.]/g,'').replace(/[^א-ת ]/g,' ').replace(/\s+/g,' ').trim(),
+ FN={ך:'כ',ם:'מ',ן:'נ',ף:'פ',ץ:'צ'},sk=x=>x.replace(/[ךםןףץ]/g,c=>FN[c]).replace(/[ויאהע]/g,'').replace(/ט/g,'ת').replace(/ק/g,'כ').replace(/ס/g,'ש'),lt=x=>x[0]+x.slice(1).replace(/[ךםןףץ]/g,c=>FN[c]).replace(/[וי]/g,''),same=(x,y,eq)=>x==y||sk(x).length>2&&sk(x)==sk(y)||eq&&lt(x).length>2&&lt(x)==lt(y),
+ AL=Object.fromEntries(NICK.map(([a,b])=>[cl(a),cl(b)])),
  JOB=/^(שרל|תחנה|קס|מרחבי|סטרילי|משתלם|משתלמת|צפיה|צפייה|נהיגה|חובש|חובשת|נהג|חונך|חונכת|חסר|דרוש|פתוח|סגור|מתנדב|עובד|פרמדיק|אטן|מודיעין|מבוטל|ביטול|לבן|ליווי|נוער|רגיל|צהל)$/;
- (book['כינויים']||[]).slice(1).forEach(r=>{if(r&&r[0]&&r[1]&&!AL[cl(r[1])])AL[cl(r[1])]=cl(r[0])});
- const ix=people.map(p=>({p,t:cl(p.n).split(' ').filter(w=>w.length>1)})),by={},memo={};ix.forEach(o=>(by[[...o.t].sort().join(' ')]??=[]).push(o.p));
+ (nick||[]).slice(1).forEach(r=>{if(r&&r[0]&&r[1]&&!AL[cl(r[1])])AL[cl(r[1])]=cl(r[0])});
+ const ix=people.map(p=>({p,t:cl(p.n).split(' ').filter(w=>w.length>1)})),by={},_m=0;ix.forEach(o=>(by[[...o.t].sort().join(' ')]??=[]).push(o.p));
  const find=v=>{let n=cl(v);if(AL[n])n=cl(AL[n]);let t=n.split(' ').filter(w=>w.length>1&&!JOB.test(w));if(t.length<2)return null;n=t.join(' ');if(AL[n]){n=cl(AL[n]);t=n.split(' ')}const c=by[[...t].sort().join(' ')];if(c?.length==1)return c[0];
-  const z=ix.filter(o=>o.t.length>1&&(t.every(w=>o.t.some(q=>same(w,q)))||o.t.every(q=>t.some(w=>same(w,q)))));return z.length==1?z[0].p:n},
+  const z=ix.filter(o=>o.t.length>1&&(t.every(w=>o.t.some(q=>same(w,q,o.t.length==t.length)))||o.t.every(q=>t.some(w=>same(w,q,o.t.length==t.length)))));return z.length==1?z[0].p:n};return{find,cl}}
+function readSchedule(book,people,fromMon){const{find}=finder(people,book['כינויים']),memo={},
  hm=v=>typeof v=='number'?Math.round(v%1*48):(g=>g?+g[1]*2+(+(g[2]||0)>=30?1:0):null)(String(v||'').match(/^\s*(\d{1,2}):?(\d\d)?/)),rows=[],un={};let sheets=0;
  for(const name in book){const[mn,yr]=name.trim().split(/\s+/),mo=MF.indexOf(mn),M=(+yr-2025)*12+mo;if(mo<0||!(M>=fromMon))continue;const R=book[name],H=R.findIndex(r=>r&&r.some(c=>/משמרת/.test(String(c||''))));if(H<0)continue;sheets++;const hd=R[H].map(c=>String(c||''));let day=null,st=null,en=null;
   for(const r of R.slice(H+1)){if(!r)continue;const lb=String(r[2]||'');if(/התחלה/.test(lb)){const g=String(r[0]??'').match(/^(\d{1,2})/);day=g?+g[1]:(day||0)+1;st=r;en=null;continue}if(/סיום/.test(lb)){en=r;continue}if(!/נהג|מלווה/.test(lb)||!day||day>31)continue;
@@ -130,12 +133,38 @@ function readSchedule(book,people,fromMon){const cl=t=>String(t??'').replace(/[\
     const h=hd[c]||'',nt=/לילה/.test(h),a=hm(st?.[c]),b=hm(en?.[c]);rows.push({id:p.id,s:[num(`${yr}-${String(mo+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`)-(nt&&/לפני/.test(h)?1:0),a??(nt?46:/בוקר/.test(h)?14:/תגבור/.test(h)?20:35),a!=null&&b!=null?(b-a+48)%48||16:16,(/נהג/.test(lb)?1:0)|(/אט"?ן/.test(h)?2:0)|(/אבטחה/.test(h)?4:0)]})}}}
  return sheets?{rows,un}:null}
 // מה שכבר קרה נכנס למשמרות. מה שעוד לא קרה נשמר בצד, ומתחלף בכל העלאה, כדי ששיבוץ שהתבטל לא ייספר
-function mergeSchedule(people,sc,last){const nx={},past=[];sc.rows.forEach(r=>r.s[0]>last?(nx[r.id]??=new Set).add(r.s[0]):past.push(r));const by={},add=[];let dup=0;const P=people.map(p=>{const q={...p,s:[...p.s]};if(nx[p.id])q.nx=[...nx[p.id]].sort((a,b)=>a-b);else delete q.nx;return by[p.id]=q});
- for(const r of past){const p=by[r.id],e=p.s.findIndex(s=>s[0]==r.s[0]&&grp(s[1])==grp(r.s[1]));if(e>=0){dup++;const o=p.s[e];p.s[e]=[o[0],o[1],o[2],o[3]|r.s[3]]}else{p.s.push(r.s);add.push([p,r.s])}}P.forEach(p=>p.s.sort((a,b)=>a[0]-b[0]||a[1]-b[1]));return{P,add,dup,skip:0,un:[],fut:Object.keys(nx).length,asof:Math.max(0,...past.map(r=>r.s[0]))}}
+// k: מאיזה קובץ זה הגיע. לכל קובץ יש שיבוצים עתידיים משלו, כדי שקובץ אחד לא ימחק את של האחר
+function mergeSchedule(people,sc,last,k='sched'){const nx={},past=[];sc.rows.forEach(r=>r.s[0]>last?(nx[r.id]??=new Set).add(r.s[0]):past.push(r));const by={},add=[];let dup=0;
+ const P=people.map(p=>{const q={...p,s:[...p.s]},nk={...(p.nk||(p.nx?{sched:p.nx}:{}))};delete nk[k];if(nx[p.id])nk[k]=[...nx[p.id]].sort((a,b)=>a-b);const u=[...new Set(Object.values(nk).flat())].sort((a,b)=>a-b);if(u.length){q.nk=nk;q.nx=u}else{delete q.nk;delete q.nx}return by[p.id]=q});
+ for(const r of past){const p=by[r.id],e=twin(p.s,r.s,r.u);if(e>=0){dup++;const o=p.s[e];p.s[e]=[o[0],o[1],o[2],o[3]|r.s[3]]}else{p.s.push(r.s);add.push([p,r.s])}}P.forEach(p=>p.s.sort((a,b)=>a[0]-b[0]||a[1]-b[1]));return{P,add,dup,skip:0,un:[],fut:Object.keys(nx).length,asof:past.reduce((m,r)=>Math.max(m,r.s[0]),0)}}
+// אותה משמרת בשני קבצים: אותו יום, ואותו חלק של היום או התחלה במרחק של פחות מ-4 שעות
+const twin=(S,s,u)=>{if(s[3]&4){const z=S.findIndex(o=>o[0]==s[0]&&(u||o[3]&4));if(z>=0)return z}const e=S.findIndex(o=>o[0]==s[0]&&grp(o[1])==grp(s[1]));return e>=0?e:S.findIndex(o=>o[0]==s[0]&&grp(o[1])!=2&&grp(s[1])!=2&&Math.abs(o[1]-s[1])<8)};
+// שיבוצי אט"ן: גיליון לכל חודש וכל תחנות המרחב. לוקחים רק את מודיעין. הצבע של השם אומר מה התפקיד, ולכן בת שירות, משתלם חוץ ושר"ל לא נכנסים
+function readAtan(book,col,people,fromMon){const{find}=finder(people),memo={},rows=[],un={};let sheets=0;const hm=v=>typeof v=='number'?Math.round(v%1*48):(g=>g?+g[1]*2+(+g[2]>=30?1:0):null)(String(v||'').match(/(\d{1,2}):(\d\d)/));
+ for(const name in book){const[mn,yr]=name.trim().split(/\s+/),mo=MF.indexOf(mn),M=(+yr-2025)*12+mo;if(mo<0||!(M>=fromMon))continue;const Q=book[name],H=Q.findIndex(r=>r&&r.filter(c=>/אט"?ן/.test(String(c||''))).length>3);if(H<1||!Q.slice(H,H+12).some(r=>r&&/פר?א?מדיק|פראמדיק/.test(String(r[2]||''))))continue;
+  let st=Q[H-1],cur='';const own=Q[H].map((h,c)=>{if(st[c])cur=String(st[c]).trim();return h&&cur=='מודיעין'});if(!own.some(Boolean))continue;sheets++;
+  const bad=new Set(['FF00FFFF','FF38761D','FF6AA84F','FF274E13'].map(x=>x.slice(2)));(Q[0]||[]).forEach((t,c)=>{if(/בת שירות|משתלם חוץ|שר"?ל/.test(String(t||''))){const k=col(name,0,c);if(k)bad.add(k)}});
+  let day=null,a=null,b=null;for(let i=H+1;i<Q.length;i++){const r=Q[i];if(!r)continue;const g=String(r[0]??'').match(/^(\d{1,2})(\.0)?$/);if(g){day=+g[1];a=b=null}const lb=String(r[2]||'');if(/התחלה/.test(lb)){a=r;continue}if(/סיום/.test(lb)){b=r;continue}if(!day||day>31||!lb||/הערות/.test(lb))continue;
+   own.forEach((o,c)=>{const v=r[c];if(!o||typeof v!='string'||!/[א-ת]{2}/.test(v))return;const k=col(name,i,c);if(k&&bad.has(k))return;const p=memo[v]??=find(v)||0;if(!p)return;if(typeof p=='string'){un[p]=(un[p]||0)+1;return}
+    const h=String(Q[H][c]),nt=/לילה/.test(h),x=hm(a?.[c]),y=hm(b?.[c]),s=x??(nt?46:/בוקר/.test(h)?14:/תגבור/.test(h)?20:/ערב/.test(h)?30:20);rows.push({id:p.id,s:[num(`${yr}-${String(mo+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`)-(nt&&s>=40?1:0),s,x!=null&&y!=null?(y-x+48)%48||16:16,2|(/נהג/.test(lb)?1:0)]})})}}
+ return sheets?{rows,un}:null}
+// אבטחות: אין מבנה קבוע. מחפשים תאריך (בשורה, מעל העמודה, או בשורה שלמעלה), ולידו שמות או טלפונים שמוכרים לנו
+function readEvents(book,people,today){const{find}=finder(people),memo={},ph={},rows=[],un={},seen=new Set;people.forEach(p=>{const d=(p.ph||'').replace(/\D/g,'').slice(-9);if(d.length==9)ph[d]=p});
+ const Y=date(today).getUTCFullYear(),mk=(d,m,y)=>{if(!(d>=1&&d<=31&&m>=1&&m<=12))return null;const f=yy=>{const x=Date.UTC(yy,m-1,d);return new Date(x).getUTCDate()==d?Math.round((x-D0)/DAY):null};if(y)return f(y<100?2000+y:y);const n=f(Y);return n==null?null:n>today+200?f(Y-1):n<today-250?f(Y+1):n},
+ dt=v=>{if(typeof v=='number')return v>45600&&v<48000?Math.floor(v+1e-6)-45658:null;const g=String(v??'').match(/(?:^|[^\d.\/:])(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{4}|\d{2}))?(?![\d:])/);return g?mk(+g[1],+g[2],+g[3]||0):null},
+ tm=v=>typeof v=='number'?(v>0&&v<1?[Math.round(v*48)]:v>45600&&v%1>.01?[Math.round(v%1*48)]:[]):[...String(v??'').matchAll(/(?:^|\D)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/g)].map(g=>+g[1]*2+(+g[2]>=30?1:0));
+ for(const name in book){const Q=book[name],cd={},hit=new Set,maybe=[];let ch={},last=null,lt=[];
+  Q.forEach(r=>{if(!r)return;let rd=null,T=[];const N=[],line=r.map(c=>String(c??'')).join(' ');r.forEach((v,c)=>{if(v==null||v==='')return;const d=dt(v);T.push(...tm(v));if(d!=null){cd[c]=d;rd??=d;if(typeof v=='number')return}
+    if(typeof v=='string'&&/^\s*(שם|שמות|נהג|נהגים|נהג\/ת|מתנדב|מתנדבים|חובש|חובשים|צוות|מאבטחים|מלווה|תאריך|אירוע|טלפון|נייד)/.test(v)&&v.trim().split(/\s+/).length<4&&!/:\s*\S/.test(v)){ch[c]=v;return}
+    String(v).split(/[,;\n+\/&]|\s-\s|\sו-/).forEach(x=>{const dg=x.replace(/\D/g,'');const p=dg.length>=9&&dg.length<=12&&ph[dg.slice(-9)];if(p)return N.push([p,c,x]);if(!/[א-ת]{2}/.test(x))return;const w=x.replace(/^\s*(נהג|נהגת|חובש|חובשת|צוות|מתנדבים?|מע"ר)\s*:?\s+/,''),z=memo[w]??=find(w)||0;if(!z)return;typeof z=='string'?maybe.push([z,c]):N.push([z,c,x])})});
+   if(rd!=null){last=rd;lt=[]}if(T.length)lt=T;if(/בוטל|מבוטל/.test(line))return;
+   N.forEach(([p,c,x])=>{const d=rd??cd[c]??last;if(d==null)return;hit.add(c);const s=lt[0]??32,e=lt[1],k=p.id+d,f=4|(/נהג/.test(ch[c]||'')||/^\s*נהג/.test(x)||N.length==1&&r.some(v=>/^\s*נהגת?\s*$/.test(String(v??'')))?1:0);if(seen.has(k)){const o=rows.find(q=>q.id==p.id&&q.s[0]==d);o.s[3]|=f;return}seen.add(k);rows.push({id:p.id,u:lt[0]==null?1:0,s:[d,s,e!=null?(e-s+48)%48||12:12,f]})})});
+  maybe.forEach(([z,c])=>{if(hit.has(c))un[z]=(un[z]||0)+1})}
+ return rows.length?{rows,un}:null}
 const grp=h=>h>=44||h<=4?2:h<24?0:1;
 function merge(people,rows,fix,today){const by={},add=[],P=people.map(p=>({...p,s:[...p.s]}));P.forEach(p=>by[p.ph]=p);let dup=0,skip=0;const un={};
  for(const r of rows){if(r.s[0]<0||r.s[0]>today+120){skip++;continue}const p=by[(fix||{})[r.ph]||r.ph];if(!p){(un[r.ph||r.n]??={ph:r.ph,n:r.n,s:[]}).s.push(r.s);continue}
-  const e=p.s.find(s=>s[0]==r.s[0]&&grp(s[1])==grp(r.s[1]));if(e){e!==r.s&&(dup++,p.s[p.s.indexOf(e)]=[e[0],e[1],e[2],e[3]|r.s[3]]);continue}p.s.push(r.s);add.push([p,r.s])}
+  const e=p.s[twin(p.s,r.s)];if(e){e!==r.s&&(dup++,p.s[p.s.indexOf(e)]=[e[0],e[1],e[2],e[3]|r.s[3]]);continue}p.s.push(r.s);add.push([p,r.s])}
  P.forEach(p=>p.s.sort((a,b)=>a[0]-b[0]||a[1]-b[1]));return{P,add,dup,skip,un:Object.values(un).sort((a,b)=>b.s.length-a.s.length)}}
-const api={readSchedule,mergeSchedule,since0,before,fill,grp,station:(P,a)=>ID.station(P,a,api),num,date,iso,fd,dow,mon,ml,DY,MF,MN,night,part,SET,LV,TXT,FROM,sum,med,look,order,week,insight,readReport,applyReport,readRows,merge,localDay,sunday,holiday,DAY};
+const api={setNick,readAtan,readEvents,readSchedule,mergeSchedule,since0,before,fill,grp,station:(P,a)=>ID.station(P,a,api),num,date,iso,fd,dow,mon,ml,DY,MF,MN,night,part,SET,LV,TXT,FROM,sum,med,look,order,week,insight,readReport,applyReport,readRows,merge,localDay,sunday,holiday,DAY};
 if(typeof module!='undefined')module.exports=api;else root.Lev=api})(typeof window=='undefined'?globalThis:window);
